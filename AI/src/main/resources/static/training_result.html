@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>AI Training Result</title>
+
+<style>
+:root {
+    --bg: #1e1e2e;
+    --card: #2b2b3b;
+    --primary: #89b4fa;
+    --success: #a6e3a1;
+    --danger: #f38ba8;
+    --text: #cdd6f4;
+}
+
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: #444;
+}
+
+.TRAINING { background: #fab387; color: #111; }
+.COMPLETED { background: var(--success); color: #111; }
+.FAILED { background: var(--danger); color: white; }
+
+/* STATS */
+.stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.stat-box {
+    background: var(--card);
+    padding: 20px;
+    border-radius: 12px;
+    text-align: center;
+    border: 1px solid #444;
+}
+
+.stat-value {
+    font-size: 22px;
+    font-weight: bold;
+    color: var(--primary);
+}
+
+/* WAIT BOX */
+.wait-box {
+    margin-top: 20px;
+    background: var(--card);
+    padding: 30px;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.spinner {
+    border: 4px solid #444;
+    border-top: 4px solid var(--primary);
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    margin: auto;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    100% { transform: rotate(360deg); }
+}
+
+/* BUTTON */
+.actions {
+    margin-top: 20px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.btn-save { background: var(--success); display: none; }
+.btn-cancel { background: var(--danger); color: white; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- HEADER -->
+<div class="header">
+    <h2>Training #<span id="id"></span></h2>
+    <span id="status" class="badge">WAIT</span>
+</div>
+
+<!-- STATS -->
+<div class="stats-grid">
+    <div class="stat-box">
+        <div id="acc" class="stat-value">--</div>
+        Accuracy
+    </div>
+
+    <div class="stat-box">
+        <div id="loss" class="stat-value">--</div>
+        Loss
+    </div>
+</div>
+
+<!-- WAIT -->
+<div id="waitBox" class="wait-box">
+    <div class="spinner"></div>
+    <h3 id="waitText" style="margin-top:15px;">
+        ⏳ Đang huấn luyện mô hình...
+    </h3>
+    <p style="color:#aaa">
+        Vui lòng không tắt trang
+    </p>
+</div>
+
+<!-- ACTION -->
+<div class="actions">
+    <button class="btn-cancel" onclick="cancel()">Hủy</button>
+    <button class="btn-save" id="saveBtn" onclick="save()">Lưu mô hình</button>
+</div>
+
+</div>
+
+<script>
+
+const id = new URLSearchParams(location.search).get("id");
+const API = "http://localhost:8083/api/ai/training";
+
+document.getElementById("id").innerText = id;
+
+function updateUI(data) {
+
+    document.getElementById("status").innerText = data.status;
+    document.getElementById("status").className = "badge " + data.status;
+
+    // TRAINING
+    if (data.status === "TRAINING") {
+        document.getElementById("waitText").innerText =
+            "⏳ Đang huấn luyện mô hình...";
+    }
+
+    // COMPLETED
+    if (data.status === "COMPLETED") {
+
+        document.getElementById("waitBox").innerHTML = `
+            <h2 style="color:#a6e3a1">✔ Hoàn tất huấn luyện</h2>
+            <p>Model đã được tạo thành công</p>
+        `;
+
+        document.getElementById("acc").innerText = data.accuracy ?? "--";
+        document.getElementById("loss").innerText = data.loss ?? "--";
+
+        document.getElementById("saveBtn").style.display = "block";
+    }
+
+    // FAILED
+    if (data.status === "FAILED") {
+        document.getElementById("waitBox").innerHTML = `
+            <h2 style="color:#f38ba8">✖ Huấn luyện thất bại</h2>
+        `;
+    }
+}
+
+async function fetchData() {
+    const res = await fetch(`${API}/progress/${id}`);
+    const data = await res.json();
+    updateUI(data);
+}
+
+async function save() {
+    await fetch(`${API}/save/${id}`, { method: "POST" });
+    alert("Đã lưu model!");
+    location.href = "http://localhost:8081/index.html";
+}
+
+async function cancel() {
+    await fetch(`${API}/cancel/${id}`, { method: "DELETE" });
+    alert("Đã hủy training");
+    location.href = "training_step1.html";
+}
+
+setInterval(fetchData, 2000);
+fetchData();
+
+</script>
+
+</body>
+</html>

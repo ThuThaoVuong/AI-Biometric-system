@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Trình gán nhãn mẫu mắt chuyên nghiệp</title>
+    <style>
+        body { margin: 0; background: #121212; color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Sidebar công cụ */
+        .sidebar { width: 320px; background: #1e272e; padding: 20px; display: flex; flex-direction: column; box-shadow: 2px 0 15px rgba(0,0,0,0.5); z-index: 10; border-right: 1px solid #34495e; }
+        .sidebar h2 { font-size: 20px; margin-top: 0; color: #3498db; border-bottom: 1px solid #34495e; padding-bottom: 10px; }
+        
+        /* Khu vực Canvas */
+        .main-content { flex-grow: 1; position: relative; overflow: auto; display: flex; align-items: center; justify-content: center; background: #000; padding: 20px; }
+        canvas { cursor: crosshair; box-shadow: 0 0 30px rgba(255,255,255,0.1); background-color: #1a1a1a; }
+
+        /* Monitor tọa độ */
+        .coords-monitor {
+            background: rgba(0, 0, 0, 0.8);
+            color: #00ff00;
+            padding: 8px 20px;
+            border-radius: 30px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            border: 1px solid #00ff00;
+            box-shadow: 0 0 10px rgba(0,255,0,0.2);
+        }
+
+        .tool-group { margin-bottom: 25px; }
+        label { display: block; margin-bottom: 10px; font-size: 14px; color: #bdc3c7; font-weight: bold; }
+        select, button { width: 100%; padding: 12px; border-radius: 6px; border: none; margin-bottom: 12px; font-size: 14px; }
+        select { background: #34495e; color: white; cursor: pointer; }
+        
+        .btn-save { background: #27ae60; color: white; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn-save:hover { background: #2ecc71; transform: translateY(-2px); }
+        .btn-cancel { background: #c0392b; color: white; cursor: pointer; transition: 0.3s; }
+        .btn-cancel:hover { background: #e74c3c; }
+        
+        /* Danh sách nhãn */
+        .label-list { flex-grow: 1; overflow-y: auto; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px; border: 1px solid #34495e; }
+        .label-item { 
+            padding: 12px; background: #2f3640; margin-bottom: 8px; border-radius: 6px; 
+            display: flex; justify-content: space-between; align-items: center; 
+            cursor: pointer; border-left: 4px solid transparent; transition: 0.2s;
+        }
+        .label-item:hover { background: #353b48; }
+        .label-item.active { border-left-color: #3498db; background: #34495e; box-shadow: 0 0 10px rgba(52,152,219,0.3); }
+        
+        .label-info strong { display: block; color: #ecf0f1; font-size: 14px; }
+        .label-info span { font-size: 11px; color: #95a5a6; font-family: monospace; }
+        
+        .btn-del { 
+            background: #e84118; color: white; border: none; padding: 4px 8px; 
+            border-radius: 4px; font-size: 11px; cursor: pointer; opacity: 0.8; 
+        }
+        .btn-del:hover { opacity: 1; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>Trình Gán Nhãn</h2>
+    
+    <div id="editorTools">
+        <div class="tool-group">
+            <label>LOẠI MẮT ĐANG CHỌN:</label>
+            <select id="eyeSide">
+                <option value="LEFT_EYE">Mắt Trái (Left)</option>
+                <option value="RIGHT_EYE">Mắt Phải (Right)</option>
+                <option value="UNKNOWN">Chưa xác định</option>
+            </select>
+        </div>
+
+        <label>DANH SÁCH NHÃN (BOXES):</label>
+        <div class="label-list" id="listLabels">
+            </div>
+    </div>
+
+    <div style="margin-top: auto; padding-top: 20px;">
+        <button class="btn-save" onclick="saveAll()">LƯU TẤT CẢ TỌA ĐỘ</button>
+        <button class="btn-cancel" onclick="history.back()">HỦY VÀ QUAY LẠI</button>
+    </div>
+</div>
+
+<div class="main-content">
+    <canvas id="canvas"></canvas>
+    <div class="coords-monitor" id="coordsMonitor">X: 0 | Y: 0 | W: 0 | H: 0</div>
+</div>
+
+<script>
+    const API_LABEL = "http://localhost:8082/api/biometric/label";
+    const API_ORI = "http://localhost:8082/api/biometric/original";
+    const IMG_URL = "http://localhost:8082/uploads/";
+
+    const params = new URLSearchParams(window.location.search);
+    const photoId = params.get('photoId');
+    const staffId = params.get('staffId');
+
+    let canvas = document.getElementById('canvas');
+    let ctx = canvas.getContext('2d');
+    let monitor = document.getElementById('coordsMonitor');
+    let img = new Image();
+    
+    let labels = []; 
+    let isDrawing = false;
+    let startX, startY;
+    let activeIdx = -1;
+
+    async function init() {
+        if (!photoId) return alert("Thiếu ID ảnh!");
+
+        try {
+            const resImg = await fetch(`${API_ORI}/${photoId}`);
+            const photoData = await resImg.json();
+            
+            img.src = IMG_URL + photoData.imagePath;
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                render();
+            };
+
+            const resLab = await fetch(`${API_LABEL}/original/${photoId}`);
+            const dataLab = await resLab.json();
+            labels = dataLab.map(l => ({
+                id: l.id, x: l.x, y: l.y, w: l.width, h: l.height, side: l.eyeSide
+            }));
+            updateUI();
+            setupEvents();
+        } catch (e) {
+            console.error("Lỗi khởi tạo:", e);
+        }
+    }
+
+    function setupEvents() {
+        // Bắt đầu vẽ
+        canvas.onmousedown = (e) => {
+            const pos = getPos(e);
+            isDrawing = true;
+            startX = pos.x; 
+            startY = pos.y;
+            activeIdx = -1;
+        };
+
+        // Di chuyển chuột (Toàn màn hình để tránh kẹt)
+        window.onmousemove = (e) => {
+            const pos = getPos(e);
+            
+            if (isDrawing) {
+                render();
+                const curW = Math.round(pos.x - startX);
+                const curH = Math.round(pos.y - startY);
+                
+                // Vẽ khung xem trước (Red dashed)
+                ctx.strokeStyle = "#e84118";
+                ctx.setLineDash([6, 4]);
+                ctx.lineWidth = 2;
+                ctx.strokeRect(startX, startY, curW, curH);
+                ctx.setLineDash([]);
+                
+                monitor.innerText = `X: ${Math.round(startX)} | Y: ${Math.round(startY)} | W: ${Math.abs(curW)} | H: ${Math.abs(curH)}`;
+            } else {
+                monitor.innerText = `X: ${Math.round(pos.x)} | Y: ${Math.round(pos.y)}`;
+            }
+        };
+
+        // Nhấc chuột (Toàn màn hình)
+        window.onmouseup = (e) => {
+            if (!isDrawing) return;
+            isDrawing = false;
+            
+            const pos = getPos(e);
+            const x = Math.round(Math.min(startX, pos.x));
+            const y = Math.round(Math.min(startY, pos.y));
+            const w = Math.round(Math.abs(pos.x - startX));
+            const h = Math.round(Math.abs(pos.y - startY));
+
+            // Chỉ chấp nhận khung lớn hơn 10px
+            if (w > 10 && h > 10) {
+                labels.push({
+                    x: x, y: y, w: w, h: h,
+                    side: document.getElementById('eyeSide').value
+                });
+                activeIdx = labels.length - 1;
+                updateUI();
+            }
+            render();
+        };
+    }
+
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        
+        let mouseX = (e.clientX - rect.left) * scaleX;
+        let mouseY = (e.clientY - rect.top) * scaleY;
+        
+        // Giới hạn trong biên ảnh
+        mouseX = Math.max(0, Math.min(mouseX, canvas.width));
+        mouseY = Math.max(0, Math.min(mouseY, canvas.height));
+        
+        return { x: mouseX, y: mouseY };
+    }
+
+    function render() {
+        ctx.drawImage(img, 0, 0);
+        labels.forEach((l, i) => {
+            const isActive = (i === activeIdx);
+            ctx.strokeStyle = isActive ? "#00ff00" : "#3498db";
+            ctx.lineWidth = isActive ? 4 : 2;
+            
+            // Vẽ Shadow cho khung để dễ nhìn trên nền tối/sáng
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = "black";
+            
+            ctx.strokeRect(l.x, l.y, l.w, l.h);
+            
+            ctx.shadowBlur = 0; // Reset shadow cho text
+            ctx.fillStyle = isActive ? "#00ff00" : "#3498db";
+            ctx.font = "bold 14px Arial";
+            ctx.fillText(`${i+1}. ${l.side}`, l.x, l.y - 8);
+        });
+    }
+
+    function updateUI() {
+        const list = document.getElementById('listLabels');
+        list.innerHTML = '';
+        labels.forEach((l, i) => {
+            const item = document.createElement('div');
+            item.className = `label-item ${i === activeIdx ? 'active' : ''}`;
+            item.onclick = () => { activeIdx = i; render(); updateUI(); };
+            
+            item.innerHTML = `
+                <div class="label-info">
+                    <strong>#${i+1} ${l.side}</strong>
+                    <span>[${l.x}, ${l.y}] | Size: ${l.w}x${l.h}</span>
+                </div>
+                <button class="btn-del" onclick="event.stopPropagation(); deleteLabel(${i})">Xóa</button>
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    function deleteLabel(i) {
+        const label = labels[i];
+        if (label.id && confirm("Xóa nhãn này khỏi Database?")) {
+            fetch(`${API_LABEL}/delete/${label.id}`, { method: 'DELETE' });
+        }
+        labels.splice(i, 1);
+        activeIdx = -1;
+        render(); updateUI();
+    }
+
+    async function saveAll() {
+        const adminData = localStorage.getItem('adminId');
+        //if (!adminData) return alert("Vui lòng đăng nhập lại!");
+        
+        const adminId = adminData;
+
+        for (const l of labels) {
+            const body = {
+                id: l.id || null,
+                originalImageId: photoId,
+                staffId: staffId,
+                adminId: adminId,
+                eyeSide: l.side,
+                x: l.x, y: l.y, width: l.w, height: l.h
+            };
+            
+            const url = l.id ? `${API_LABEL}/update/${l.id}` : `${API_LABEL}/save`;
+            await fetch(url, {
+                method: l.id ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+        }
+        alert("Lưu dữ liệu sinh trắc học thành công!");
+        window.location.href = `staff-detail.html?id=${staffId}`;
+    }
+
+    init();
+</script>
+</body>
+</html>

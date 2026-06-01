@@ -1,0 +1,51 @@
+server:
+  port: 8080 # Cổng của Gateway, Frontend sẽ gọi vào đây
+
+spring:
+  application:
+    name: gateway
+  
+  cloud:
+    gateway:
+      # Cấu hình CORS toàn cục tại Gateway
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "${FRONTEND_URL:http://localhost:3000}"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+
+      # Bộ lọc mặc định áp dụng cho tất cả các routes
+      default-filters:
+        # SỬA LỖI CHÍ TỬ: Loại bỏ các header CORS bị lặp lại từ service con
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
+      
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: true
+
+      routes:
+        - id: employee-service
+          uri: http://localhost:8081  # Port của Employee Service
+          predicates:
+            - Path=/api/employee/**
+
+        - id: biometric-service
+          uri: http://localhost:8082  # Port của Biometric Service
+          predicates:
+            - Path=/api/biometric/**
+
+        - id: ai-service
+          uri: http://localhost:8083  # Port của AI Service
+          predicates:
+            - Path=/api/ai/**
+

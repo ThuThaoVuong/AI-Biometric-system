@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Đăng ký | Biometric System</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .register-card {
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            width: 380px;
+        }
+
+        h2 {
+            text-align: center;
+            color: #1c1e21;
+            margin-bottom: 20px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #dddfe2;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #42b72a;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background: #36a420;
+        }
+
+        .footer-link {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 14px;
+            color: #1c1e21;
+        }
+
+        .footer-link a {
+            color: #1877f2;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .footer-link a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="register-card">
+        <h2>TẠO TÀI KHOẢN MỚI</h2>
+        <input type="text" id="fullName" placeholder="Họ và tên">
+        <input type="email" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Mật khẩu">
+        <input type="password" id="confirmPassword" placeholder="Xác nhận mật khẩu">
+
+        <button onclick="doRegister()">Đăng ký ngay</button>
+
+        <div class="footer-link">
+            Đã có tài khoản? <a href="login.html">Đăng nhập tại đây</a>
+        </div>
+    </div>
+
+    <script>
+        async function doRegister() {
+            const fullName = document.getElementById('fullName').value;
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+
+            // Kiểm tra dữ liệu đầu vào cơ bản
+            if (!fullName || !email || !password) {
+                alert("Vui lòng điền đầy đủ thông tin!");
+                return;
+            }
+
+            if (password !== confirmPassword) {
+                alert("Mật khẩu xác nhận không khớp!");
+                return;
+            }
+
+            try {
+                const res = await fetch('http://localhost:8080/api/employee/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        fullName: fullName, // Đảm bảo tên field này giống hệt biến trong Java
+                        email: email,
+                        password: password
+                    })
+                });
+
+                if (res.ok) {
+                    alert("Đăng ký thành công! Bạn có thể đăng nhập ngay bây giờ.");
+                    window.location.href = 'login.html';
+                } else {
+                    const error = await res.text();
+                    alert("Lỗi: " + (error || "Email đã tồn tại hoặc dữ liệu không hợp lệ!"));
+                }
+            } catch (err) {
+                alert("Lỗi kết nối Server!");
+            }
+        }
+    </script>
+</body>
+
+</html>

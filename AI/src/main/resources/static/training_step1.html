@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Training - Hệ thống chọn dữ liệu</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --success: #10b981;
+            --bg: #f1f5f9;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* Header & Điều khiển */
+        .sticky-header {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-select-all {
+            background-color: #e2e8f0;
+            color: #475569;
+        }
+
+        .btn-select-all.active {
+            background-color: #64748b;
+            color: white;
+        }
+
+        .btn-next {
+            background-color: var(--primary);
+            color: white;
+        }
+
+        .btn-next:disabled {
+            background-color: #cbd5e1;
+            cursor: not-allowed;
+        }
+
+        /* Grid hiển thị ảnh */
+        .image-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 20px;
+        }
+
+        .image-card {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.2s, border-color 0.2s;
+            border: 3px solid transparent;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .image-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .image-card.selected {
+            border-color: var(--primary);
+        }
+
+        .image-card img {
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .card-info {
+            padding: 12px;
+            font-size: 13px;
+        }
+
+        /* Overlay Checkmark */
+        .selection-overlay {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: var(--primary);
+            color: white;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .image-card.selected .selection-overlay {
+            display: flex;
+        }
+
+        /* Phân trang */
+        .pagination {
+            margin-top: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .page-link {
+            padding: 8px 16px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .page-link.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .counter-badge {
+            background: var(--primary);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="sticky-header">
+        <div>
+            <h2 style="margin:0">Chọn dữ liệu mẫu mắt</h2>
+            <p style="margin:5px 0 0 0; color: #64748b;">Vui lòng tích chọn các ảnh đã gán nhãn để tiếp tục</p>
+        </div>
+        
+        <div class="controls">
+            <span class="stats">Đã chọn: <span id="count" class="counter-badge">0</span></span>
+            <button class="btn btn-select-all" id="btn-all" onclick="toggleSelectAll()">Chọn tất cả trang này</button>
+            <button class="btn btn-next" id="btn-next" disabled onclick="goToStep2()">Tiếp tục (Next) →</button>
+        </div>
+    </div>
+
+    <div id="image-grid" class="image-grid">
+        </div>
+
+    <div id="pagination" class="pagination"></div>
+</div>
+
+<script>
+    // 1. Cấu hình Endpoint
+    const API_URL = "http://localhost:8082/api/biometric";
+    const IMG_URL = "http://localhost:8082/uploads/";
+    const PAGE_SIZE = 12; // Số lượng mẫu mỗi trang
+
+    let allImages = [];       // Danh sách gốc từ server
+    let selectedImages = [];  // Danh sách object ảnh đã chọn (Dùng ID để quản lý)
+    let currentPage = 1;
+
+    // 2. Tải dữ liệu từ Biometric Service
+    async function loadImages() {
+        try {
+            // Thay đổi endpoint này đúng với API lấy tất cả ảnh của bạn
+            const response = await fetch(`${API_URL}/original/processed`);
+            allImages = await response.json();
+            
+            
+            renderGrid();
+            renderPagination();
+        } catch (error) {
+            alert("Không thể kết nối đến Biometric Service (Cổng 8082)");
+            console.error(error);
+        }
+    }
+
+    // 3. Hiển thị danh sách ảnh theo trang
+    function renderGrid() {
+        const grid = document.getElementById('image-grid');
+        grid.innerHTML = '';
+
+        const start = (currentPage - 1) * PAGE_SIZE;
+        const end = start + PAGE_SIZE;
+        const currentItems = allImages.slice(start, end);
+
+        currentItems.forEach(img => {
+            const isSelected = selectedImages.some(s => s.id === img.id);
+            const card = document.createElement('div');
+            card.className = `image-card ${isSelected ? 'selected' : ''}`;
+            card.onclick = () => toggleSelect(img);
+
+            // Đường dẫn stream ảnh từ Java Server
+            const IMG_URL = "http://localhost:8082/uploads/";
+            const viewUrl = `${IMG_URL}${img.imagePath}`;
+
+            card.innerHTML = `
+                <div class="selection-overlay">✓</div>
+                <img src="${viewUrl}" alt="Eye sample" onerror="this.src='https://via.placeholder.com/300x200?text=No+Image'">
+                <div class="card-info">
+                    <strong>ID Ảnh: ${img.id}</strong><br>
+                    Mã nhân viên: ${img.staffId}
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+
+        updateSelectAllButtonState(currentItems);
+    }
+
+    // 4. Xử lý chọn từng ảnh
+    function toggleSelect(img) {
+        const index = selectedImages.findIndex(s => s.id === img.id);
+        if (index > -1) {
+            selectedImages.splice(index, 1); // Bỏ chọn
+        } else {
+            selectedImages.push(img); // Thêm chọn
+        }
+        updateUI();
+        renderGrid();
+    }
+
+    // 5. Logic: Chọn tất cả / Bỏ chọn tất cả (Trong trang hiện tại)
+    function toggleSelectAll() {
+        const start = (currentPage - 1) * PAGE_SIZE;
+        const end = start + PAGE_SIZE;
+        const currentItems = allImages.slice(start, end);
+
+        const allSelected = currentItems.every(item => selectedImages.some(s => s.id === item.id));
+
+        if (allSelected) {
+            // Nếu đã chọn hết trang -> Bỏ chọn tất cả ảnh của trang này
+            selectedImages = selectedImages.filter(s => !currentItems.some(item => item.id === s.id));
+        } else {
+            // Nếu chưa chọn hết -> Thêm những ảnh chưa có vào list selected
+            currentItems.forEach(item => {
+                if (!selectedImages.some(s => s.id === item.id)) {
+                    selectedImages.push(item);
+                }
+            });
+        }
+        updateUI();
+        renderGrid();
+    }
+
+    // 6. Cập nhật trạng thái nút và nhãn
+    function updateUI() {
+        document.getElementById('count').innerText = selectedImages.length;
+        document.getElementById('btn-next').disabled = selectedImages.length === 0;
+    }
+
+    function updateSelectAllButtonState(currentItems) {
+        const btnAll = document.getElementById('btn-all');
+        const allSelected = currentItems.length > 0 && currentItems.every(item => selectedImages.some(s => s.id === item.id));
+        
+        if (allSelected) {
+            btnAll.innerText = "Bỏ chọn tất cả trang này";
+            btnAll.classList.add('active');
+        } else {
+            btnAll.innerText = "Chọn tất cả trang này";
+            btnAll.classList.remove('active');
+        }
+    }
+
+    // 7. Render thanh phân trang
+    function renderPagination() {
+        const paginBox = document.getElementById('pagination');
+        paginBox.innerHTML = '';
+        const totalPages = Math.ceil(allImages.length / PAGE_SIZE);
+
+        for (let i = 1; i <= totalPages; i++) {
+            const link = document.createElement('button');
+            link.innerText = i;
+            link.className = `page-link ${currentPage === i ? 'active' : ''}`;
+            link.onclick = () => {
+                currentPage = i;
+                renderGrid();
+                renderPagination();
+                window.scrollTo(0, 0);
+            };
+            paginBox.appendChild(link);
+        }
+    }
+
+    // 8. Chuyển màn hình
+    function goToStep2() {
+        // Lưu vào LocalStorage để màn hình Training Config (Bước 2) lấy ra
+        localStorage.setItem('selected_training_images', JSON.stringify(selectedImages));
+        
+        // Chuyển hướng sang file cấu hình (Bạn cần tạo file này)
+        window.location.href = "training_step2.html";
+    }
+
+    // Khởi động
+    loadImages();
+
+</script>
+</body>
+</html>

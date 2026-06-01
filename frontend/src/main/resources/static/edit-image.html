@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Trình gán nhãn mẫu mắt chuyên nghiệp</title>
+    <style>
+        body {
+            margin: 0;
+            background: #121212;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 320px;
+            background: #1e272e;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 2px 0 15px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+            border-right: 1px solid #34495e;
+        }
+
+        .sidebar h2 {
+            font-size: 20px;
+            margin-top: 0;
+            color: #3498db;
+            border-bottom: 1px solid #34495e;
+            padding-bottom: 10px;
+        }
+
+        .main-content {
+            flex-grow: 1;
+            position: relative;
+            overflow: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+            padding: 20px;
+        }
+
+        canvas {
+            cursor: crosshair;
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.1);
+            background-color: #1a1a1a;
+        }
+
+        .coords-monitor {
+            background: rgba(0, 0, 0, 0.8);
+            color: #00ff00;
+            padding: 8px 20px;
+            border-radius: 30px;
+            font-family: monospace;
+            font-size: 14px;
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            border: 1px solid #00ff00;
+        }
+
+        .tool-group {
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #bdc3c7;
+            font-weight: bold;
+        }
+
+        select,
+        button {
+            width: 100%;
+            padding: 12px;
+            border-radius: 6px;
+            border: none;
+            margin-bottom: 12px;
+            font-size: 14px;
+        }
+
+        select {
+            background: #34495e;
+            color: white;
+            cursor: pointer;
+        }
+
+        .btn-save {
+            background: #27ae60;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .btn-cancel {
+            background: #c0392b;
+            color: white;
+            cursor: pointer;
+        }
+
+        .label-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 10px;
+            border: 1px solid #34495e;
+        }
+
+        .label-item {
+            padding: 12px;
+            background: #2f3640;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            border-left: 4px solid transparent;
+        }
+
+        .label-item.active {
+            border-left-color: #3498db;
+            background: #34495e;
+        }
+
+        .btn-del {
+            background: #e84118;
+            color: white;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="sidebar">
+        <h2>Trình Gán Nhãn</h2>
+        <div id="editorTools">
+            <div class="tool-group">
+                <label>LOẠI MẮT ĐANG CHỌN:</label>
+                <select id="eyeSide">
+                    <option value="LEFT_EYE">Mắt Trái (Left)</option>
+                    <option value="RIGHT_EYE">Mắt Phải (Right)</option>
+                    <option value="UNKNOWN">Chưa xác định</option>
+                </select>
+            </div>
+            <label>DANH SÁCH NHÃN (BOXES):</label>
+            <div class="label-list" id="listLabels"></div>
+        </div>
+        <div style="margin-top: auto; padding-top: 20px;">
+            <button class="btn-save" onclick="saveAll()">LƯU TẤT CẢ TỌA ĐỘ</button>
+            <button class="btn-cancel" onclick="history.back()">HỦY VÀ QUAY LẠI</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <canvas id="canvas"></canvas>
+        <div class="coords-monitor" id="coordsMonitor">X: 0 | Y: 0 | W: 0 | H: 0</div>
+    </div>
+
+    <script>
+        const API_LABEL = "http://localhost:8080/api/biometric/label";
+        const API_ORI = "http://localhost:8080/api/biometric/original";
+        const IMG_URL = "http://localhost:8080/api/biometric/uploads/";
+
+        const params = new URLSearchParams(window.location.search);
+        const photoId = params.get('photoId');
+        const staffId = params.get('staffId');
+
+        let canvas = document.getElementById('canvas');
+        let ctx = canvas.getContext('2d');
+        let monitor = document.getElementById('coordsMonitor');
+        let img = new Image();
+
+        let labels = [];
+        let activeIdx = -1;
+        let isDrawing = false;
+        let isResizing = false;
+        let isMoving = false;
+        let resizeMode = null;
+        let startX, startY, lastMouseX, lastMouseY;
+
+        async function init() {
+            if (!photoId) return alert("Thiếu ID ảnh!");
+            try {
+                const resImg = await fetch(`${API_ORI}/${photoId}`);
+                const photoData = await resImg.json();
+                img.src = IMG_URL + photoData.imagePath;
+                img.onload = () => {
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    render();
+                };
+                const resLab = await fetch(`${API_LABEL}/original/${photoId}`);
+                const dataLab = await resLab.json();
+                labels = dataLab.map(l => ({
+                    id: l.id, x: l.x, y: l.y, w: l.width, h: l.height, side: l.eyeSide
+                }));
+                updateUI();
+                setupEvents();
+            } catch (e) { console.error(e); }
+        }
+
+        function setupEvents() {
+            canvas.onmousedown = (e) => {
+                const pos = getPos(e);
+                lastMouseX = pos.x;
+                lastMouseY = pos.y;
+
+                // 1. KIỂM TRA RESIZE (Nếu đang có nhãn được chọn)
+                if (activeIdx !== -1) {
+                    const l = labels[activeIdx];
+                    const mode = getResizeMode(pos, l);
+                    if (mode) {
+                        isResizing = true;
+                        resizeMode = mode;
+                        return; // Ưu tiên Resize, thoát luôn không chạy xuống dưới
+                    }
+                }
+
+                // 2. KIỂM TRA CLICK CHỌN HOẶC DI CHUYỂN NHÃN CŨ
+                let clickedIdx = -1;
+                for (let i = labels.length - 1; i >= 0; i--) {
+                    const l = labels[i];
+                    if (pos.x > l.x && pos.x < l.x + l.w && pos.y > l.y && pos.y < l.y + l.h) {
+                        clickedIdx = i;
+                        break;
+                    }
+                }
+
+                if (clickedIdx !== -1) {
+                    // Nếu click trúng một nhãn nào đó
+                    activeIdx = clickedIdx;
+                    isMoving = true;
+                    isDrawing = false; // Chắc chắn không vẽ khi đang di chuyển
+                } else {
+                    // 3. NẾU CLICK RA VÙNG TRỐNG -> CHO PHÉP VẼ NHÃN MỚI
+                    activeIdx = -1; // Bỏ chọn nhãn cũ
+                    isDrawing = true;
+                    isMoving = false;
+                    isResizing = false;
+                    startX = pos.x;
+                    startY = pos.y;
+                }
+
+                updateUI();
+                render();
+            };
+
+            window.onmousemove = (e) => {
+                const pos = getPos(e);
+                const dx = pos.x - lastMouseX;
+                const dy = pos.y - lastMouseY;
+
+                if (isResizing && activeIdx !== -1) {
+                    const l = labels[activeIdx];
+                    updateResize(l, pos, resizeMode);
+                } else if (isMoving && activeIdx !== -1) {
+                    const l = labels[activeIdx];
+                    l.x += dx;
+                    l.y += dy;
+                    canvas.style.cursor = 'move';
+                } else if (isDrawing) {
+                    render();
+                    ctx.strokeStyle = "#e84118";
+                    ctx.setLineDash([6, 4]);
+                    ctx.strokeRect(startX, startY, pos.x - startX, pos.y - startY);
+                    ctx.setLineDash([]);
+                } else {
+                    // Đổi cursor khi hover qua các cạnh
+                    updateCursor(pos);
+                }
+
+                lastMouseX = pos.x;
+                lastMouseY = pos.y;
+                if (isDrawing || isResizing || isMoving) render();
+                monitor.innerText = `X: ${Math.round(pos.x)} | Y: ${Math.round(pos.y)}`;
+            };
+
+            window.onmouseup = (e) => {
+                if (isDrawing) {
+                    const pos = getPos(e);
+                    const x = Math.min(startX, pos.x);
+                    const y = Math.min(startY, pos.y);
+                    const w = Math.abs(pos.x - startX);
+                    const h = Math.abs(pos.y - startY);
+                    if (w > 15 && h > 15) {
+                        labels.push({ x, y, w, h, side: document.getElementById('eyeSide').value });
+                        activeIdx = labels.length - 1;
+                        updateUI();
+                    }
+                }
+                isDrawing = false;
+                isResizing = false;
+                isMoving = false;
+                resizeMode = null;
+                render();
+            };
+        }
+
+        function getResizeMode(pos, l) {
+            const threshold = 10;
+            const { x, y } = pos;
+            const nearLeft = Math.abs(x - l.x) < threshold;
+            const nearRight = Math.abs(x - (l.x + l.w)) < threshold;
+            const nearTop = Math.abs(y - l.y) < threshold;
+            const nearBottom = Math.abs(y - (l.y + l.h)) < threshold;
+
+            if (nearLeft && nearTop) return 'tl';
+            if (nearRight && nearTop) return 'tr';
+            if (nearLeft && nearBottom) return 'bl';
+            if (nearRight && nearBottom) return 'br';
+            if (nearTop) return 't';
+            if (nearBottom) return 'b';
+            if (nearLeft) return 'l';
+            if (nearRight) return 'r';
+            return null;
+        }
+
+        function updateResize(l, pos, mode) {
+            if (mode.includes('l')) { l.w += l.x - pos.x; l.x = pos.x; }
+            if (mode.includes('r')) { l.w = pos.x - l.x; }
+            if (mode.includes('t')) { l.h += l.y - pos.y; l.y = pos.y; }
+            if (mode.includes('b')) { l.h = pos.y - l.y; }
+            if (l.w < 10) l.w = 10; if (l.h < 10) l.h = 10;
+        }
+
+        function updateCursor(pos) {
+            if (activeIdx !== -1) {
+                const mode = getResizeMode(pos, labels[activeIdx]);
+                const cursorMap = { t: 'ns-resize', b: 'ns-resize', l: 'ew-resize', r: 'ew-resize', tl: 'nwse-resize', br: 'nwse-resize', tr: 'nesw-resize', bl: 'nesw-resize' };
+                canvas.style.cursor = mode ? cursorMap[mode] : 'crosshair';
+            }
+        }
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return {
+                x: Math.max(0, Math.min((e.clientX - rect.left) * scaleX, canvas.width)),
+                y: Math.max(0, Math.min((e.clientY - rect.top) * scaleY, canvas.height))
+            };
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+            labels.forEach((l, i) => {
+                const isActive = (i === activeIdx);
+                ctx.strokeStyle = isActive ? "#00ff00" : "#3498db";
+                ctx.lineWidth = isActive ? 3 : 2;
+                ctx.strokeRect(l.x, l.y, l.w, l.h);
+
+                if (isActive) {
+                    // Vẽ các nút điều khiển nhỏ tại 8 vị trí
+                    ctx.fillStyle = "white";
+                    const size = 6;
+                    [[l.x, l.y], [l.x + l.w, l.y], [l.x, l.y + l.h], [l.x + l.w, l.y + l.h], [l.x + l.w / 2, l.y], [l.x + l.w / 2, l.y + l.h], [l.x, l.y + l.h / 2], [l.x + l.w, l.y + l.h / 2]]
+                        .forEach(p => ctx.fillRect(p[0] - size / 2, p[1] - size / 2, size, size));
+                }
+                ctx.fillStyle = isActive ? "#00ff00" : "#3498db";
+                ctx.fillText(`${i + 1}. ${l.side}`, l.x, l.y - 5);
+            });
+        }
+
+        function updateUI() {
+            const list = document.getElementById('listLabels');
+            list.innerHTML = ''; // Xóa danh sách cũ
+
+            labels.forEach((l, i) => {
+                const item = document.createElement('div');
+                // Thêm class 'active' nếu nhãn này đang được chọn
+                item.className = `label-item ${i === activeIdx ? 'active' : ''}`;
+
+                // Khi click vào item trong danh sách thì chọn nhãn đó trên Canvas
+                item.onclick = () => {
+                    activeIdx = i;
+                    render();
+                    updateUI();
+                };
+
+                // Cập nhật phần hiển thị tọa độ X, Y và Size W, H ở đây
+                item.innerHTML = `
+            <div class="label-info">
+                <strong>#${i + 1} ${l.side}</strong>
+                <span>Pos: (${Math.round(l.x)}, ${Math.round(l.y)}) | Size: ${Math.round(l.w)}x${Math.round(l.h)}</span>
+            </div>
+            <button class="btn-del" onclick="event.stopPropagation(); deleteLabel(${i})">Xóa</button>
+        `;
+                list.appendChild(item);
+            });
+        }
+
+        function deleteLabel(i) {
+            if (labels[i].id && !confirm("Xóa nhãn này vĩnh viễn?")) return;
+            if (labels[i].id) fetch(`${API_LABEL}/delete/${labels[i].id}`, { method: 'DELETE' });
+            labels.splice(i, 1);
+            activeIdx = -1;
+            render(); updateUI();
+        }
+
+        async function saveAll() {
+            const adminId = localStorage.getItem('adminId');
+            if (!adminId || labels.length === 0) return alert("Kiểm tra lại dữ liệu!");
+            const payload = labels.map(l => ({ id: l.id || null, originalImage: { id: photoId }, adminId, eyeSide: l.side, x: Math.round(l.x), y: Math.round(l.y), width: Math.round(l.w), height: Math.round(l.h) }));
+            try {
+                await fetch(`${API_LABEL}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                alert("Đã lưu!"); window.location.href = `staff-detail.html?id=${staffId}`;
+            } catch (e) { alert("Lỗi lưu!"); }
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,35 @@
+server:
+  port: 3000
+  netty:
+    connection-timeout: 5000
+
+spring:
+  application:
+    name: client
+  
+  web:
+    resources:
+      static-locations: classpath:/static/
+      cache:
+        period: 3600 
+
+  cloud:
+    discovery:
+      enabled: false
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web: INFO
+    com.netflix.discovery: 'OFF'
+
+# Cấu hình URL để Frontend gọi lên Gateway
+app:
+  # Sử dụng biến môi trường để linh hoạt giữa Local và Production
+  api-gateway-url: ${API_GATEWAY_URL:http://localhost:8000}

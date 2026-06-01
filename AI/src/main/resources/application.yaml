@@ -1,0 +1,65 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: AI
+  
+  cloud:
+    openfeign:
+      client:
+        config:
+          default: # Cấu hình chung cho tất cả feign client
+            connectTimeout: 5000
+            readTimeout: 5000
+
+
+  # Cấu hình kết nối MSSQL
+  datasource:
+    url: jdbc:sqlserver://localhost:1433;databaseName=ai_db;encrypt=true;trustServerCertificate=true
+    username: sa
+    password: 123
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+
+  jpa:
+    show-sql: true
+    defer-datasource-initialization: true
+    hibernate:
+      ddl-auto: none
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+        implicit-strategy: org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.SQLServerDialect
+        format_sql: true
+
+  sql:
+    init:
+      mode: never   # 🔥 TẮT import.sql
+
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 5
+        queue-capacity: 20
+        thread-name-prefix: AI-Worker-
+
+logging:
+  level:
+    root: INFO
+    com.AI: DEBUG
+
+# Trong file application.yml của Employee Service
+app:
+  gateway-url: http://localhost:8080
+
+
+
+  

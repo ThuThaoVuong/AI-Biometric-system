@@ -1,0 +1,47 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: biometric-service
+
+  datasource:
+    url: jdbc:sqlserver://localhost:1433;databaseName=biometric_db;encrypt=false;trustServerCertificate=true
+    username: sa
+    password: 123
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+
+  jpa:
+    show-sql: true
+    defer-datasource-initialization: true
+    hibernate:
+      ddl-auto: none
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+        implicit-strategy: org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.SQLServerDialect
+        format_sql: true
+
+  sql:
+    init:
+      mode: never   # 🔥 TẮT import.sql
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+file:
+  storage:
+    root-path: D:/data/
+
+# Cấu hình Feign
+feign:
+  client:
+    config:
+      default:
+        connectTimeout: 5000  # Thời gian chờ kết nối (5s)
+        readTimeout: 5000     # Thời gian chờ phản hồi (5s)
+        loggerLevel: full     # Log chi tiết để debug

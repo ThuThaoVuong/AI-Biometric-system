@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title id="pageTitle">Nhân viên</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; padding: 40px; }
+        .container { max-width: 500px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 2px 15px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #333; margin-bottom: 25px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; color: #666; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
+        input:disabled { background: #eee; cursor: not-allowed; }
+        .btn-group { display: flex; gap: 10px; margin-top: 20px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .btn-save { background: #2ecc71; color: white; }
+        .btn-cancel { background: #95a5a6; color: white; }
+        .btn:hover { opacity: 0.9; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 id="formHeader">CHỈNH SỬA NHÂN VIÊN</h2>
+    <form id="staffForm">
+        <div id="idGroup" class="form-group hidden">
+            <label>ID</label>
+            <input type="text" id="staffId" disabled>
+        </div>
+
+        <div class="form-group">
+            <label>Mã Nhân Viên</label>
+            <input type="text" id="staffCode" required placeholder="Ví dụ: NV001">
+        </div>
+
+        <div class="form-group">
+            <label>Họ và Tên</label>
+            <input type="text" id="fullName" required placeholder="Nguyễn Văn A">
+        </div>
+
+        <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="email" required placeholder="example@gmail.com">
+        </div>
+
+        <div class="form-group">
+            <label>Ngày sinh</label>
+            <input type="date" id="dob" required>
+        </div>
+
+        <div class="form-group">
+            <label>Trạng thái</label>
+            <select id="status">
+                <option value="ACTIVE">ACTIVE (Đang hoạt động)</option>
+                <option value="INACTIVE">INACTIVE (Ngừng hoạt động)</option>
+            </select>
+        </div>
+
+        <div class="btn-group">
+            <button type="button" class="btn btn-cancel" onclick="location.href='staff-list.html'">Hủy</button>
+            <button type="submit" class="btn btn-save" id="btnSubmit">Lưu thông tin</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const id = urlParams.get('id');
+    const isEdit = id && id !== "0";
+
+    async function initPage() {
+        if (isEdit) {
+            // Chế độ Chỉnh sửa
+            document.getElementById('pageTitle').innerText = "Chỉnh sửa nhân viên";
+            document.getElementById('formHeader').innerText = "CHỈNH SỬA NHÂN VIÊN";
+            document.getElementById('idGroup').classList.remove('hidden');
+            document.getElementById('staffCode').disabled = true; // Khóa mã NV khi sửa
+            await loadStaffData();
+        } else {
+            // Chế độ Thêm mới
+            document.getElementById('pageTitle').innerText = "Thêm nhân viên mới";
+            document.getElementById('formHeader').innerText = "THÊM NHÂN VIÊN MỚI";
+            document.getElementById('btnSubmit').innerText = "Tạo nhân viên";
+        }
+    }
+
+    async function loadStaffData() {
+        try {
+            const res = await fetch(`http://localhost:8081/api/employee/staffs/${id}`);
+            if (!res.ok) throw new Error();
+            const s = await res.json();
+            
+            document.getElementById('staffId').value = s.id;
+            document.getElementById('staffCode').value = s.staffCode;
+            document.getElementById('fullName').value = s.fullName;
+            document.getElementById('email').value = s.email;
+            document.getElementById('status').value = s.status;
+            if(s.dob) document.getElementById('dob').value = s.dob.split('T')[0];
+        } catch (err) {
+            alert("Không tìm thấy thông tin nhân viên!");
+            window.location.href = 'staff-list.html';
+        }
+    }
+
+    document.getElementById('staffForm').onsubmit = async (e) => {
+        e.preventDefault();
+        
+        const staffData = {
+            id: id,
+            staffCode: document.getElementById('staffCode').value,
+            fullName: document.getElementById('fullName').value,
+            email: document.getElementById('email').value,
+            dob: document.getElementById('dob').value,
+            status: document.getElementById('status').value
+        };
+
+        // Quyết định URL và Method dựa trên isEdit
+        const url = isEdit 
+            ? `http://localhost:8081/api/employee/staffs/${id}` 
+            : `http://localhost:8081/api/employee/staffs`; 
+        
+        const method = isEdit ? 'PUT' : 'POST';
+
+        try {
+            const res = await fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(staffData)
+            });
+
+            if(res.ok) {
+                alert(isEdit ? "Cập nhật thành công!" : "Thêm mới thành công!");
+                window.location.href = 'staff-list.html';
+            } else {
+                alert("Thao tác thất bại! Vui lòng kiểm tra lại dữ liệu.");
+            }
+        } catch (err) {
+            alert("Lỗi kết nối server!");
+        }
+    };
+
+    window.onload = initPage;
+</script>
+
+</body>
+</html>

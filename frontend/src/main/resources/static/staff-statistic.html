@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Staff Statistics</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fb;
+            margin: 0;
+            padding: 20px;
+            color: #1f2937;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        /* BUTTON */
+        .refresh-btn {
+            padding: 10px 16px;
+            background: #2563eb;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        .refresh-btn:hover {
+            background: #1d4ed8;
+        }
+
+        /* GRID */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            border: 1px solid #e5e7eb;
+        }
+
+        .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .label {
+            margin-top: 5px;
+            font-size: 13px;
+            color: #6b7280;
+        }
+
+        /* TABLE */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+
+        th {
+            background: #f1f5f9;
+            padding: 12px;
+            text-align: center;
+            font-weight: 600;
+            color: #374151;
+        }
+
+        td {
+            padding: 12px;
+            border-top: 1px solid #e5e7eb;
+            text-align: center;
+        }
+
+        tr:hover {
+            background: #f9fafb;
+        }
+
+        /* RESPONSIVE */
+        @media (max-width: 900px) {
+            .grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+    <h2>Staff Biometric Statistics</h2>
+
+    <button class="refresh-btn" onclick="loadData()">🔄 Reload</button>
+
+    <!-- SUMMARY -->
+    <div class="grid">
+        <div class="card">
+            <div class="value" id="totalStaff">0</div>
+            <div class="label">Staff</div>
+        </div>
+
+        <div class="card">
+            <div class="value" id="totalImages">0</div>
+            <div class="label">Ảnh gốc</div>
+        </div>
+
+
+        <div class="card">
+            <div class="value" id="leftEye">0</div>
+            <div class="label">Left Eye</div>
+        </div>
+
+        <div class="card">
+            <div class="value" id="rightEye">0</div>
+            <div class="label">Right Eye</div>
+        </div>
+    </div>
+
+    <!-- TABLE -->
+    <table>
+        <thead>
+        <tr>
+            <th>Staff ID</th>
+            <th>Code</th>
+            <th>Email</th>
+            <th>Total Images</th>
+            <th>Left Eye</th>
+            <th>Right Eye</th>
+            <th>Total Labels</th>
+        </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</div>
+
+<script>
+const API = "http://localhost:8080/api/employee/statistics/staff";
+
+async function loadData() {
+    try {
+        const res = await fetch(API);
+        const data = await res.json();
+
+        let totalStaff = data.length;
+        let totalImages = 0;
+        let leftEye = 0;
+        let rightEye = 0;
+
+        const tbody = document.getElementById("tableBody");
+        tbody.innerHTML = "";
+
+        data.forEach(s => {
+            totalImages += s.totalOriginals;
+            leftEye += s.leftEyeCount;
+            rightEye += s.rightEyeCount;
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${s.staffId}</td>
+                    <td>${s.staffCode}</td>
+                    <td>${s.fullName}</td>
+                    <td>${s.totalOriginals}</td>
+                    <td>${s.leftEyeCount}</td>
+                    <td>${s.rightEyeCount}</td>
+                    <td>${s.totalLabels}</td>
+                </tr>
+            `;
+        });
+
+        document.getElementById("totalStaff").innerText = totalStaff;
+        document.getElementById("totalImages").innerText = totalImages;
+        document.getElementById("leftEye").innerText = leftEye;
+        document.getElementById("rightEye").innerText = rightEye;
+
+    } catch (err) {
+        console.error("Error loading stats:", err);
+        alert("Không load được dữ liệu thống kê!");
+    }
+}
+
+loadData();
+</script>
+
+</body>
+</html>

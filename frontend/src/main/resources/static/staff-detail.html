@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Hồ sơ sinh trắc học</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 20px; }
+        .btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; text-decoration: none; transition: 0.3s; }
+        .btn-upload { background: #27ae60; color: white; }
+        .btn-edit { background: #3498db; color: white; display: block; text-align: center; margin-top: 10px; font-size: 14px; }
+        .btn-back { background: #ecf0f1; color: #333; margin-bottom: 20px; display: inline-block; }
+        
+        .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 25px; }
+        .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; position: relative; }
+        .card img { width: 100%; height: 160px; object-fit: cover; background: #f9f9f9; }
+        .card-body { padding: 15px; }
+        .badge { font-size: 11px; padding: 4px 8px; border-radius: 12px; font-weight: bold; text-transform: uppercase; }
+        .badge-processed { background: #d4edda; color: #155724; }
+        .badge-raw { background: #fff3cd; color: #856404; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <a href="staff-list.html" class="btn btn-back">← Quay lại danh sách</a>
+    
+    <div class="header">
+        <div>
+            <h1 id="staffName" style="margin:0">Hồ sơ nhân viên</h1>
+            <p id="staffMeta" style="color:#666; margin:5px 0 0 0"></p>
+        </div>
+        <div>
+            <input type="file" id="fileInput" class="hidden" onchange="uploadPhoto(this)">
+            <button class="btn btn-upload" onclick="document.getElementById('fileInput').click()">+ Thêm ảnh mẫu mới</button>
+        </div>
+    </div>
+
+    <h3>Danh sách ảnh mẫu (Ảnh gốc)</h3>
+    <div class="image-grid" id="photoGrid">
+        </div>
+</div>
+
+<script>
+    const API_ORI = "http://localhost:8080/api/biometric/original";
+    const API_STAFF = "http://localhost:8080/api/employee/staffs";
+    const IMG_URL = "http://localhost:8080/api/biometric/uploads/";
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const staffId = urlParams.get('id');
+    let staffCode = "";
+
+
+
+    async function init() {
+        // 1. Lấy thông tin nhân viên
+        const resStaff = await fetch(`${API_STAFF}/${staffId}`);
+        const staff = await resStaff.json();
+        staffCode = staff.staffCode;
+        document.getElementById('staffName').innerText = staff.fullName;
+        document.getElementById('staffMeta').innerText = `Mã NV: ${staff.staffCode} | Email: ${staff.email}`;
+
+        // 2. Lấy danh sách ảnh
+        loadPhotos();
+    }
+
+    async function loadPhotos() {
+        const res = await fetch(`${API_ORI}/staff/${staffId}`);
+        const photos = await res.json();
+        const grid = document.getElementById('photoGrid');
+        grid.innerHTML = '';
+
+        for (const photo of photos) {
+
+            grid.innerHTML += `
+                <div class="card">
+                    <img src="${IMG_URL}${photo.imagePath}">
+                    <div class="card-body">
+                        <span class="badge ${photo.isProcessed ? 'badge-processed' : 'badge-raw'}">
+                            ${photo.isProcessed ? 'Đã gán nhãn' : 'Chưa xử lý'}
+                        </span>
+                        <a href="edit-image.html?photoId=${photo.id}&staffId=${staffId}" class="btn btn-edit">
+                            ${photo.isProcessed ? 'Cập nhật nhãn' : 'Bắt đầu gán nhãn'}
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+    }
+
+    async function uploadPhoto(input) {
+        if (!input.files[0]) return;
+        const formData = new FormData();
+        formData.append("imageInfo", new Blob([JSON.stringify({ staffId: staffId })], { type: "application/json" }));
+        formData.append("file", input.files[0]);
+
+        const res = await fetch(`${API_ORI}/upload`, { method: 'POST', body: formData });
+        if (res.ok) {
+            alert("Đã thêm ảnh mới!");
+            loadPhotos();
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
